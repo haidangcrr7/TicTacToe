@@ -1,7 +1,6 @@
 import sys
 import pygame
-from tictactoe import Board, Move, X, O, ComputerPlayer, MediumPlayer, MinimaxPlayer
-
+from tictactoe import Board, Move, X, O, ComputerPlayer, MediumPlayer, MinimaxPlayer, train
 # Cấu hình kích thước & màu sắc
 WIDTH, HEIGHT = 450, 520  # 450x450 cho bàn cờ, 70px bên dưới để hiện thông báo
 GRID_SIZE = 450
@@ -22,17 +21,22 @@ class TicTacToeGUI:
         pygame.display.set_caption('Tic-Tac-Toe AI')
         self.font = pygame.font.SysFont(None, 36)
         self.clock = pygame.time.Clock()
+        print("Đang train RL AI...")
+        self.ai_x, self.ai_o = train(20000)
+        print("Train xong!")
 
         self.reset_game()
 
     def reset_game(self):
         self.board = Board()
         self.human_counter = X
-        self.computer = MinimaxPlayer(self.board)  # Tạm cố định Hard để test trước
+        self.computer = self.ai_o
+        self.computer.board = self.board
         self.computer.counter = O
+        self.computer.history = []  # Xóa lịch sử ván cũ
         self.is_human_turn = True
         self.game_over = False
-        self.status_text = 'Your turn (X)'
+        self.status_text = 'Your turn (X) vs RL AI (O)'
 
     def draw_board(self):
         self.screen.fill(BG_COLOR)

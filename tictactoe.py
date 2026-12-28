@@ -236,6 +236,97 @@ class MediumPlayer(MinimaxPlayer):
             return Move(self.counter,row,col)
         return super().get_move()        
 
+
+class RLDPlayer(Player):
+    def __init__(self,board):
+        super().__init__(board)
+        self.history = []
+        self.values = {}
+        self.counts = {}
+        self.epsilon = 0.3
+        self.gamma = 0.9
+
+    def get_state(self):
+        s = ''
+        for row in range(0,3):
+            for col in range(0,3):
+                s += str(self.board.cells[row][col])
+        return s
+
+    def get_q_value(self,state,action):
+        key = (state,action)
+        count = self.counts.get(key,0)
+        if count == 0 :
+            return 0.0
+        return self.values.get(key,0.0)/count
+    def get_move(self):
+        if random.random() < self.epsilon:
+            row,col = random.choice(self.board.actions())
+            move = Move(self.counter,row,col)
+            self.history.append((self.get_state(),(row,col)))
+            return move
+        else:
+            best_score = -float('inf')
+            best_action = None
+            state = self.get_state()
+            for row,col in self.board.actions():
+                score = self.get_q_value(state,(row,col))
+                if score > best_score:
+                    best_score = score
+                    best_action = (row,col)
+            self.history.append((state,(best_action)))
+            return Move(self.counter,best_action[0], best_action[1])
+
+        
+    def update_values(self,reward):
+        r = 1
+        for key in reversed(self.history):
+            calcu = reward * (self.gamma ** (r-1))
+            self.values[key] = self.values.get(key,0.0) + calcu
+            self.counts[key] = self.counts.get(key,0) + 1
+            r += 1
+        self.history = []
+
+
+
+def train(episodes=20000):
+    player_o = RLDPlayer(None)
+    player_x = RLDPlayer(None)
+    for _ in range(episodes):
+        board = Board()
+        player_x.counter = X
+        player_o.counter = O
+
+        player_x.board = board
+        player_o.board = board
+
+        while not board.check_for_winner(X) and not board.check_for_winner(O) and not board.is_full():
+            move1 = player_x.get_move()
+            board.add_move(move1)
+            if board.check_for_winner(X) or board.is_full():
+                break
+            move2 = player_o.get_move()
+            board.add_move(move2)
+            if board.check_for_winner(O) or board.is_full():
+                break
+
+        if board.check_for_winner(X):    
+            player_x.update_values(1)
+            player_o.update_values(-1)
+        elif board.check_for_winner(O):
+            player_x.update_values(-1)
+            player_o.update_values(1)
+
+        elif board.is_full():
+            player_x.update_values(0)
+            player_o.update_values(0)
+
+
+    player_x.epsilon = 0 
+    player_o.epsilon = 0
+
+    return(player_x,player_o)
+
 class Game:
     def __init__(self):
         self.board = Board()
@@ -323,15 +414,49 @@ def main():
 
 
 if __name__ == '__main__':
+    print("Đang train...")
+    ai_x, ai_o = train(20000)
+    print("Train xong!")
+    print("Số cặp (state, action) X học được:", len(ai_x.values))
+    print("Số cặp (state, action) O học được:", len(ai_o.values))
+
     while True:
-        main()
+        game = Game()
+        game.human.counter = X
+        game.computer = ai_o
+        game.computer.board = game.board
+        game.computer.counter = O
+        game.computer.history = []  # Xóa lịch sử ván cũ
+        game.next_player = game.human
 
-        while True:
-            choice = input("Play again? (y/n): ").strip().lower()
-            if choice in ('y','n'):
+        while game.winner is None:
+            print(game.board)
+            if game.next_player == game.human:
+                print('Your move')
+                move = game.human.get_move()
+                game.board.add_move(move)
+                if game.board.check_for_winner(game.human.counter):
+                    game.winner = game.human
+                else:
+                    game.next_player = game.computer
+            else:
+                print('RL AI move')
+                move = game.computer.get_move()
+                game.board.add_move(move)
+                if game.board.check_for_winner(game.computer.counter):
+                    game.winner = game.computer
+                else:
+                    game.next_player = game.human
+
+            if game.winner is not None:
+                print('The winner is the ' + str(game.winner))
+            elif game.board.is_full():
+                print('Game is a Tie')
                 break
-            print("please enter y or n")
 
+        print(game.board)
+
+        choice = input("Play again? (y/n): ").strip().lower()
         if choice == 'n':
             print('Thanks for playing')
             break
