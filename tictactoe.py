@@ -227,13 +227,20 @@ class MinimaxPlayer(Player):
                 best_score = score
                 best_row = row
                 best_col = col
-        return Move(self.counter,best_row,best_col)              
+        return Move(self.counter,best_row,best_col)      
+
+class MediumPlayer(MinimaxPlayer):
+    def get_move(self):
+        if random.random() < 0.4:
+            row,col = random.choice(self.board.actions())
+            return Move(self.counter,row,col)
+        return super().get_move()        
 
 class Game:
     def __init__(self):
         self.board = Board()
         self.human = HumanPlayer(self.board)
-        self.computer = MinimaxPlayer(self.board)
+        self.computer = None
         self.next_player = None
         self.winner = None
 
@@ -260,6 +267,7 @@ class Game:
 
     def play(self):
         print('Welcome to TicTacToe')
+        self.select_difficulty()
         self.select_player_counter()
         self.select_player_to_go_first()
         print(self.next_player, 'will play first')
@@ -291,6 +299,23 @@ class Game:
 
         print(self.board)
 
+    def select_difficulty(self):
+        level = ''
+        while level not in('1','2','3'):
+            print("Choose difficulty: ")
+            print("1. EASY")
+            print("2. MEDIUM")
+            print("3. HARD")
+            level = input("Enter 1,2, or 3: ").strip()
+            if level not in('1','2','3'):
+                print("Input must be 1,2, pr 3")
+
+        if level == '1':
+            self.computer = ComputerPlayer(self.board)
+        elif level == '2':
+            self.computer = MediumPlayer(self.board)
+        else:
+            self.computer = MinimaxPlayer(self.board)
 
 def main():
     game = Game()
