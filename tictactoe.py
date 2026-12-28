@@ -170,20 +170,21 @@ class MinimaxPlayer(Player):
     def __init__(self,board):
         super().__init__(board)
 
-    def evaluate(self):
+    def evaluate(self,depth):
         opponent = O if self.counter == X else X
         if self.board.check_for_winner(opponent):
-            return -1
+            return depth-10
         elif self.board.check_for_winner(self.counter):
-            return 1
+            return 10-depth
         elif self.board.is_full():
             return 0
         else:
             return None
 
-    def minimax(self,is_maximizing):
+    def minimax(self,is_maximizing,depth,alpha,beta):
+
         opponent = O if self.counter == X else X
-        score = self.evaluate()
+        score = self.evaluate(depth)
 
         if score is not None:
             return score
@@ -193,18 +194,24 @@ class MinimaxPlayer(Player):
             for row,col in self.board.actions():
                 move = Move(self.counter,row,col)
                 self.board.add_move(move)
-                current_score = self.minimax(False)
+                current_score = self.minimax(False,depth+1,alpha,beta)
                 self.board.undo_move(row,col)
                 best_score = max(current_score,best_score)
+                alpha = max(best_score,alpha)
+                if beta <= alpha:
+                    break
             return best_score
         else:
             best_score = float('inf')
             for row,col in self.board.actions():
                 move = Move(opponent,row,col)
                 self.board.add_move(move)
-                current_score = self.minimax(True)
+                current_score = self.minimax(True,depth+1,alpha,beta)
                 self.board.undo_move(row,col)
                 best_score = min(current_score,best_score)
+                beta = min(beta,best_score)
+                if beta <= alpha:
+                    break
             return best_score
 
     def get_move(self):
@@ -214,7 +221,7 @@ class MinimaxPlayer(Player):
         for row, col in self.board.actions():
             move = Move(self.counter,row,col)
             self.board.add_move(move)
-            score = self.minimax(False)
+            score = self.minimax(False,0,-float('inf'),float('inf'))
             self.board.undo_move(row,col)
             if(score > best_score):
                 best_score = score
@@ -291,4 +298,15 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    while True:
+        main()
+
+        while True:
+            choice = input("Play again? (y/n): ").strip().lower()
+            if choice in ('y','n'):
+                break
+            print("please enter y or n")
+
+        if choice == 'n':
+            print('Thanks for playing')
+            break
