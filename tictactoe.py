@@ -237,95 +237,123 @@ class MediumPlayer(MinimaxPlayer):
         return super().get_move()        
 
 
-class RLDPlayer(Player):
-    def __init__(self,board):
+class QLearningPlayer(Player):
+    def __init__(self,board,counter = None):
         super().__init__(board)
-        self.history = []
-        self.values = {}
-        self.counts = {}
+        self.q_table = {}
+        self.counter = counter
+        self.alpha = 0.1
         self.epsilon = 0.3
         self.gamma = 0.9
 
     def get_state(self):
-        s = ''
+        s = ""
         for row in range(0,3):
             for col in range(0,3):
                 s += str(self.board.cells[row][col])
         return s
 
     def get_q_value(self,state,action):
-        key = (state,action)
-        count = self.counts.get(key,0)
-        if count == 0 :
-            return 0.0
-        return self.values.get(key,0.0)/count
+        return self.q_table.get((state,action), 0.0)
+
     def get_move(self):
-        if random.random() < self.epsilon:
+        state = self.get_state()
+        if self.epsilon > random.random():
             row,col = random.choice(self.board.actions())
-            move = Move(self.counter,row,col)
-            self.history.append((self.get_state(),(row,col)))
-            return move
+            return Move(self.counter,row,col)
         else:
             best_score = -float('inf')
             best_action = None
-            state = self.get_state()
             for row,col in self.board.actions():
-                score = self.get_q_value(state,(row,col))
-                if score > best_score:
+                action = (row,col)
+                score = self.get_q_value(state,action)
+                if(score > best_score):
                     best_score = score
-                    best_action = (row,col)
-            self.history.append((state,(best_action)))
+                    best_action = action
             return Move(self.counter,best_action[0], best_action[1])
 
-        
+    def update(self,state,action,reward,next_state,next_actions,done):
+        if done :
+            max_next_q = 0.0
+        else:
+            max_next_q = max(self.get_q_value(next_state,a) for a in next_actions)
+
+        old_q = self.get_q_value(state,action)
+        target = reward + self.gamma * max_next_q
+        self.q_table[(state,action)] = old_q + self.alpha * (target-old_q)
+
     def update_values(self,reward):
         r = 1
-        for key in reversed(self.history):
-            calcu = reward * (self.gamma ** (r-1))
-            self.values[key] = self.values.get(key,0.0) + calcu
-            self.counts[key] = self.counts.get(key,0) + 1
+        for k in reversed(self.history):
+            self.values[k] = self.values.get(k,0.0) + reward * (self.gamma ** (r-1))
+            self.count[k] = self.count.get(k,0) + 1
             r += 1
         self.history = []
 
+def train(episodes=100000):
+    player_x = QLearningPlayer(None, X)
+    player_o = QLearningPlayer(None, O)
 
-
-def train(episodes=20000):
-    player_o = RLDPlayer(None)
-    player_x = RLDPlayer(None)
     for _ in range(episodes):
         board = Board()
-        player_x.counter = X
-        player_o.counter = O
-
         player_x.board = board
         player_o.board = board
+        current_player = player_x
 
-        while not board.check_for_winner(X) and not board.check_for_winner(O) and not board.is_full():
-            move1 = player_x.get_move()
-            board.add_move(move1)
-            if board.check_for_winner(X) or board.is_full():
+        # Lưu nước đi gần nhất của từng người chơi trong ván hiện tại
+        last_state = {player_x: None, player_o: None}
+        last_action = {player_x: None, player_o: None}
+
+        while True:
+            opponent = player_o if current_player == player_x else player_x
+
+            # 1. Lưu state TRƯỚC khi đánh và action vừa chọn
+            state = current_player.get_state()
+            move = current_player.get_move()
+            action = (move.x, move.y)
+
+            # Ghi nhớ lại cho người chơi hiện tại
+            last_state[current_player] = state
+            last_action[current_player] = action
+
+            # 2. Đặt quân lên bàn cờ
+            board.add_move(move)
+
+            # 3. Kiểm tra kết quả và gọi update()
+            if board.check_for_winner(current_player.counter):
+                # Người vừa đánh thắng (+1)
+                current_player.update(state, action, 1, None, [], True)
+                # Phạt nước đi trước đó của đối thủ (-1)
+                if last_state[opponent] is not None:
+                    opponent.update(last_state[opponent], last_action[opponent], -1, None, [], True)
                 break
-            move2 = player_o.get_move()
-            board.add_move(move2)
-            if board.check_for_winner(O) or board.is_full():
+
+            elif board.is_full():
+                current_player.update(state, action, 0, None, [], True)
+                if last_state[opponent] is not None:
+                    opponent.update(last_state[opponent], last_action[opponent], 0, None, [], True)
                 break
 
-        if board.check_for_winner(X):    
-            player_x.update_values(1)
-            player_o.update_values(-1)
-        elif board.check_for_winner(O):
-            player_x.update_values(-1)
-            player_o.update_values(1)
+            else:
+                if last_state[opponent] is not None:
+                    next_state = opponent.get_state()
+                    next_actions = board.actions()
+                    opponent.update(
+                        last_state[opponent],
+                        last_action[opponent],
+                        0,
+                        next_state,
+                        next_actions,
+                        False,
+                    )
 
-        elif board.is_full():
-            player_x.update_values(0)
-            player_o.update_values(0)
+            current_player = opponent
 
-
-    player_x.epsilon = 0 
+    player_x.epsilon = 0
     player_o.epsilon = 0
+    return player_x, player_o
 
-    return(player_x,player_o)
+
 
 class Game:
     def __init__(self):
@@ -417,16 +445,15 @@ if __name__ == '__main__':
     print("Đang train...")
     ai_x, ai_o = train(20000)
     print("Train xong!")
-    print("Số cặp (state, action) X học được:", len(ai_x.values))
-    print("Số cặp (state, action) O học được:", len(ai_o.values))
+    print("Số cặp (state, action) X học được:", len(ai_x.q_table))
+    print("Số cặp (state, action) O học được:", len(ai_o.q_table))
 
     while True:
         game = Game()
         game.human.counter = X
         game.computer = ai_o
         game.computer.board = game.board
-        game.computer.counter = O
-        game.computer.history = []  # Xóa lịch sử ván cũ
+        game.computer.counter = O 
         game.next_player = game.human
 
         while game.winner is None:
