@@ -1,6 +1,7 @@
 import sys
 import pygame
-from tictactoe import Board, Move, X, O, ComputerPlayer, MediumPlayer, MinimaxPlayer, train
+from tictactoe_dqn import Board, Move, X, O, train_dqn
+
 # Cấu hình kích thước & màu sắc
 WIDTH, HEIGHT = 450, 520  # 450x450 cho bàn cờ, 70px bên dưới để hiện thông báo
 GRID_SIZE = 450
@@ -18,11 +19,12 @@ class TicTacToeGUI:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
-        pygame.display.set_caption('Tic-Tac-Toe AI')
+        pygame.display.set_caption('Tic-Tac-Toe AI (DQN)')
         self.font = pygame.font.SysFont(None, 36)
         self.clock = pygame.time.Clock()
-        print("Đang train RL AI...")
-        self.ai_x, self.ai_o = train(20000)
+
+        print("Đang train DQN AI...")
+        self.ai_x, self.ai_o = train_dqn(episodes=5000)
         print("Train xong!")
 
         self.reset_game()
@@ -33,10 +35,9 @@ class TicTacToeGUI:
         self.computer = self.ai_o
         self.computer.board = self.board
         self.computer.counter = O
-        self.computer.history = []  # Xóa lịch sử ván cũ
         self.is_human_turn = True
         self.game_over = False
-        self.status_text = 'Your turn (X) vs RL AI (O)'
+        self.status_text = 'Your turn (X) vs DQN AI (O)'
 
     def draw_board(self):
         self.screen.fill(BG_COLOR)
@@ -46,10 +47,10 @@ class TicTacToeGUI:
             pygame.draw.line(self.screen, LINE_COLOR, (0, i * CELL_SIZE), (GRID_SIZE, i * CELL_SIZE), LINE_WIDTH)
             pygame.draw.line(self.screen, LINE_COLOR, (i * CELL_SIZE, 0), (i * CELL_SIZE, GRID_SIZE), LINE_WIDTH)
 
-        # Vẽ các quân X, O đã có trên self.board.cells
+        # Vẽ các quân X, O đã có trên self.board.grid
         for row in range(3):
             for col in range(3):
-                cell = self.board.cells[row][col]
+                cell = self.board.grid[row][col]
                 cx = col * CELL_SIZE + CELL_SIZE // 2
                 cy = row * CELL_SIZE + CELL_SIZE // 2
 
@@ -89,8 +90,8 @@ class TicTacToeGUI:
         row = y // CELL_SIZE
         col = x // CELL_SIZE
 
-        if self.board.is_empty_cell(row, col):
-            self.board.add_move(Move(self.human_counter, row, col))
+        if self.board.is_empty_cells(row, col):
+            self.board.add_move(Move(row, col, self.human_counter))
             self.is_human_turn = False
             self.status_text = 'AI thinking...'
             self.check_game_end()
@@ -110,7 +111,7 @@ class TicTacToeGUI:
 
             # Lượt của AI
             if not self.game_over and not self.is_human_turn:
-                pygame.time.wait(250)  # Nghỉ nhẹ 0.25s cho cảm giác tự nhiên
+                pygame.time.wait(250)
                 ai_move = self.computer.get_move()
                 self.board.add_move(ai_move)
                 self.is_human_turn = True
