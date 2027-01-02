@@ -1,11 +1,5 @@
-import random
 from abc import ABCMeta, abstractmethod
-from collections import deque
-
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.optim as optim
+import random
 
 
 class Counter:
@@ -16,20 +10,21 @@ class Counter:
         return self.label
 
 
-X = Counter("X")
-O = Counter("O")
+X = Counter('X')
+O = Counter('O')
 
 
 class Move:
-    def __init__(self, row, col, counter):
-        self.row = row
-        self.col = col
+    def __init__(self, counter, x, y):
+        self.x = x
+        self.y = y
         self.counter = counter
 
 
 class Player(metaclass=ABCMeta):
     def __init__(self, board):
         self.board = board
+        self._counter = None
 
     @property
     def counter(self):
@@ -44,7 +39,7 @@ class Player(metaclass=ABCMeta):
         pass
 
     def __str__(self):
-        return self.__class__.__name__ + "[" + str(self.counter) + "]"
+        return self.__class__.__name__ + '[' + str(self.counter) + ']'
 
 
 class HumanPlayer(Player):
@@ -52,127 +47,250 @@ class HumanPlayer(Player):
         super().__init__(board)
 
     def _get_user_input(self, prompt):
-        while True:
+        invalid_input = True
+        while invalid_input:
             print(prompt)
             user_input = input()
             if not user_input.isdigit():
-                print("NOT VALID")
-            elif int(user_input) < 0 or int(user_input) > 2:
-                print("NOT VALID")
+                print('Input must be a number')
             else:
-                return int(user_input)
+                user_input_int = int(user_input)
+                if user_input_int < 1 or user_input_int > 3:
+                    print('Input must be a number in the range 1 to 3')
+                else:
+                    invalid_input = False
+
+        return user_input_int - 1
 
     def get_move(self):
         while True:
-            row = self._get_user_input("Vui long chon hang (0-2):")
-            col = self._get_user_input("Vui long chon cot (0-2):")
-            if self.board.is_empty_cells(row, col):
-                return Move(row, col, self.counter)
+            row = self._get_user_input('Please input the row: ')
+            column = self._get_user_input('Please input the column: ')
+
+            if self.board.is_empty_cell(row, column):
+                return Move(self.counter, row, column)
             else:
-                print("Invalid move. Please choose an empty cell.")
+                print('That position is not free')
+                print('Please try again')
 
 
 class ComputerPlayer(Player):
     def __init__(self, board):
         super().__init__(board)
 
+    def randomly_select_cell(self):
+        while True:
+            row = random.randint(0, 2)
+            column = random.randint(0, 2)
+            if self.board.is_empty_cell(row, column):
+                return Move(self.counter, row, column)
+
     def get_move(self):
-        row, col = random.choice(self.board.actions())
-        return Move(row, col, self.counter)
+        if self.board.is_empty_cell(1, 1):
+            return Move(self.counter, 1, 1)
+        elif self.board.is_empty_cell(0, 0):
+            return Move(self.counter, 0, 0)
+        elif self.board.is_empty_cell(2, 2):
+            return Move(self.counter, 2, 2)
+        elif self.board.is_empty_cell(0, 2):
+            return Move(self.counter, 0, 2)
+        elif self.board.is_empty_cell(2, 0):
+            return Move(self.counter, 2, 0)
+        else:
+            return self.randomly_select_cell()
 
 
 class Board:
+    """The TicTacToe board"""
+
     def __init__(self):
-        self.grid = [[" " for _ in range(3)] for _ in range(3)]
+        self.cells = [
+            [' ', ' ', ' '],
+            [' ', ' ', ' '],
+            [' ', ' ', ' '],
+        ]
+        self.separator = '\n' + ('-' * 11) + '\n'
 
     def __str__(self):
-        board_str = ""
-        for row in self.grid:
-            board_str += "|".join(str(cell) for cell in row) + "\n"
-        return board_str
+        row1 = f' {self.cells[0][0]} | {self.cells[0][1]} | {self.cells[0][2]}'
+        row2 = f' {self.cells[1][0]} | {self.cells[1][1]} | {self.cells[1][2]}'
+        row3 = f' {self.cells[2][0]} | {self.cells[2][1]} | {self.cells[2][2]}'
+        return row1 + self.separator + row2 + self.separator + row3
 
-    def is_empty_cells(self, row, col):
-        return self.grid[row][col] == " "
+    def add_move(self, move):
+        row = self.cells[move.x]
+        row[move.y] = move.counter
+
+    def is_empty_cell(self, row, column):
+        return self.cells[row][column] == ' '
+
+    def cell_contains(self, counter, row, column):
+        return self.cells[row][column] == counter
 
     def is_full(self):
-        for row in range(3):
-            for col in range(3):
-                if self.grid[row][col] == " ":
+        for row in range(0, 3):
+            for column in range(0, 3):
+                if self.is_empty_cell(row, column):
                     return False
         return True
 
-    def add_move(self, move):
-        self.grid[move.row][move.col] = move.counter
-
-    def cell_contains(self, row, col, counter):
-        return self.grid[row][col] == counter
-
     def actions(self):
-        return [(r, c) for r in range(3) for c in range(3) if self.grid[r][c] == " "]
+        ds = []
+        for row in range(0,3):
+            for column in range(0,3):
+                if self.is_empty_cell(row,column):
+                    ds.append((row,column))
+        return ds
+
+    def undo_move(self,row,col):
+        self.cells[row][col] = " "
+
 
     def check_for_winner(self, c):
         return (
-            (self.cell_contains(0, 0, c) and self.cell_contains(0, 1, c) and self.cell_contains(0, 2, c))
-            or (self.cell_contains(1, 0, c) and self.cell_contains(1, 1, c) and self.cell_contains(1, 2, c))
-            or (self.cell_contains(2, 0, c) and self.cell_contains(2, 1, c) and self.cell_contains(2, 2, c))
-            or (self.cell_contains(0, 0, c) and self.cell_contains(1, 1, c) and self.cell_contains(2, 2, c))
-            or (self.cell_contains(0, 2, c) and self.cell_contains(1, 1, c) and self.cell_contains(2, 0, c))
-            or (self.cell_contains(0, 0, c) and self.cell_contains(1, 0, c) and self.cell_contains(2, 0, c))
-            or (self.cell_contains(0, 1, c) and self.cell_contains(1, 1, c) and self.cell_contains(2, 1, c))
-            or (self.cell_contains(0, 2, c) and self.cell_contains(1, 2, c) and self.cell_contains(2, 2, c))
+            # across the top
+            (self.cell_contains(c, 0, 0) and self.cell_contains(c, 0, 1) and self.cell_contains(c, 0, 2)) or
+            # across the middle
+            (self.cell_contains(c, 1, 0) and self.cell_contains(c, 1, 1) and self.cell_contains(c, 1, 2)) or
+            # across the bottom
+            (self.cell_contains(c, 2, 0) and self.cell_contains(c, 2, 1) and self.cell_contains(c, 2, 2)) or
+            # down the left side
+            (self.cell_contains(c, 0, 0) and self.cell_contains(c, 1, 0) and self.cell_contains(c, 2, 0)) or
+            # down the middle
+            (self.cell_contains(c, 0, 1) and self.cell_contains(c, 1, 1) and self.cell_contains(c, 2, 1)) or
+            # down the right side
+            (self.cell_contains(c, 0, 2) and self.cell_contains(c, 1, 2) and self.cell_contains(c, 2, 2)) or
+            # diagonal
+            (self.cell_contains(c, 0, 0) and self.cell_contains(c, 1, 1) and self.cell_contains(c, 2, 2)) or
+            # other diagonal
+            (self.cell_contains(c, 0, 2) and self.cell_contains(c, 1, 1) and self.cell_contains(c, 2, 0))
         )
 
-
-# ==================== Q-LEARNING (TABULAR) ====================
-
-class QLearningPlayer(Player):
-    def __init__(self, board, counter=None):
+class MinimaxPlayer(Player):
+    def __init__(self,board):
         super().__init__(board)
-        self.counter = counter
-        self.q_table = {}
-        self.alpha = 0.3
-        self.gamma = 0.9
-        self.epsilon = 0.5
 
-    def get_state(self):
-        state_str = ""
-        for row in range(3):
-            for col in range(3):
-                state_str += str(self.board.grid[row][col])
-        return state_str
+    def evaluate(self,depth):
+        opponent = O if self.counter == X else X
+        if self.board.check_for_winner(opponent):
+            return depth-10
+        elif self.board.check_for_winner(self.counter):
+            return 10-depth
+        elif self.board.is_full():
+            return 0
+        else:
+            return None
 
-    def get_q_value(self, state, action):
-        return self.q_table.get((state, action), 0.0)
+    def minimax(self,is_maximizing,depth,alpha,beta):
+
+        opponent = O if self.counter == X else X
+        score = self.evaluate(depth)
+
+        if score is not None:
+            return score
+
+        if is_maximizing:
+            best_score = -float('inf')
+            for row,col in self.board.actions():
+                move = Move(self.counter,row,col)
+                self.board.add_move(move)
+                current_score = self.minimax(False,depth+1,alpha,beta)
+                self.board.undo_move(row,col)
+                best_score = max(current_score,best_score)
+                alpha = max(best_score,alpha)
+                if beta <= alpha:
+                    break
+            return best_score
+        else:
+            best_score = float('inf')
+            for row,col in self.board.actions():
+                move = Move(opponent,row,col)
+                self.board.add_move(move)
+                current_score = self.minimax(True,depth+1,alpha,beta)
+                self.board.undo_move(row,col)
+                best_score = min(current_score,best_score)
+                beta = min(beta,best_score)
+                if beta <= alpha:
+                    break
+            return best_score
 
     def get_move(self):
-        valid_actions = self.board.actions()
-        if random.random() < self.epsilon:
-            row, col = random.choice(valid_actions)
-            return Move(row, col, self.counter)
+        best_score = -float('inf')
+        best_row = None
+        best_col = None
+        for row, col in self.board.actions():
+            move = Move(self.counter,row,col)
+            self.board.add_move(move)
+            score = self.minimax(False,0,-float('inf'),float('inf'))
+            self.board.undo_move(row,col)
+            if(score > best_score):
+                best_score = score
+                best_row = row
+                best_col = col
+        return Move(self.counter,best_row,best_col)      
 
+class MediumPlayer(MinimaxPlayer):
+    def get_move(self):
+        if random.random() < 0.4:
+            row,col = random.choice(self.board.actions())
+            return Move(self.counter,row,col)
+        return super().get_move()        
+
+
+class QLearningPlayer(Player):
+    def __init__(self,board,counter = None):
+        super().__init__(board)
+        self.q_table = {}
+        self.counter = counter
+        self.alpha = 0.1
+        self.epsilon = 0.3
+        self.gamma = 0.9
+
+    def get_state(self):
+        s = ""
+        for row in range(0,3):
+            for col in range(0,3):
+                s += str(self.board.cells[row][col])
+        return s
+
+    def get_q_value(self,state,action):
+        return self.q_table.get((state,action), 0.0)
+
+    def get_move(self):
         state = self.get_state()
-        best_score = -float("inf")
-        best_action = None
-        for row, col in valid_actions:
-            current_score = self.get_q_value(state, (row, col))
-            if current_score > best_score:
-                best_score = current_score
-                best_action = (row, col)
+        if self.epsilon > random.random():
+            row,col = random.choice(self.board.actions())
+            return Move(self.counter,row,col)
+        else:
+            best_score = -float('inf')
+            best_action = None
+            for row,col in self.board.actions():
+                action = (row,col)
+                score = self.get_q_value(state,action)
+                if(score > best_score):
+                    best_score = score
+                    best_action = action
+            return Move(self.counter,best_action[0], best_action[1])
 
-        return Move(best_action[0], best_action[1], self.counter)
-
-    def update(self, state, action, reward, next_state, next_actions, done):
-        if done:
+    def update(self,state,action,reward,next_state,next_actions,done):
+        if done :
             max_next_q = 0.0
         else:
-            max_next_q = max(self.get_q_value(next_state, a) for a in next_actions)
+            max_next_q = max(self.get_q_value(next_state,a) for a in next_actions)
 
-        old_q = self.get_q_value(state, action)
-        td_error = reward + self.gamma * max_next_q - old_q
-        self.q_table[(state, action)] = old_q + self.alpha * td_error
+        old_q = self.get_q_value(state,action)
+        target = reward + self.gamma * max_next_q
+        self.q_table[(state,action)] = old_q + self.alpha * (target-old_q)
 
+    def update_values(self,reward):
+        r = 1
+        for k in reversed(self.history):
+            self.values[k] = self.values.get(k,0.0) + reward * (self.gamma ** (r-1))
+            self.count[k] = self.count.get(k,0) + 1
+            r += 1
+        self.history = []
 
-def train_q_learning(episodes=100000):
+def train(episodes=100000):
     player_x = QLearningPlayer(None, X)
     player_o = QLearningPlayer(None, O)
 
@@ -180,32 +298,44 @@ def train_q_learning(episodes=100000):
         board = Board()
         player_x.board = board
         player_o.board = board
+        current_player = player_x
+
+        # Lưu nước đi gần nhất của từng người chơi trong ván hiện tại
         last_state = {player_x: None, player_o: None}
         last_action = {player_x: None, player_o: None}
-        current_player = player_x
 
         while True:
             opponent = player_o if current_player == player_x else player_x
+
+            # 1. Lưu state TRƯỚC khi đánh và action vừa chọn
             state = current_player.get_state()
             move = current_player.get_move()
-            action = (move.row, move.col)
+            action = (move.x, move.y)
 
+            # Ghi nhớ lại cho người chơi hiện tại
             last_state[current_player] = state
             last_action[current_player] = action
+
+            # 2. Đặt quân lên bàn cờ
             board.add_move(move)
 
+            # 3. Kiểm tra kết quả và gọi update()
             if board.check_for_winner(current_player.counter):
+                # Người vừa đánh thắng (+1)
                 current_player.update(state, action, 1, None, [], True)
-                if last_action[opponent] is not None:
+                # Phạt nước đi trước đó của đối thủ (-1)
+                if last_state[opponent] is not None:
                     opponent.update(last_state[opponent], last_action[opponent], -1, None, [], True)
                 break
+
             elif board.is_full():
                 current_player.update(state, action, 0, None, [], True)
-                if last_action[opponent] is not None:
+                if last_state[opponent] is not None:
                     opponent.update(last_state[opponent], last_action[opponent], 0, None, [], True)
                 break
+
             else:
-                if last_action[opponent] is not None:
+                if last_state[opponent] is not None:
                     next_state = opponent.get_state()
                     next_actions = board.actions()
                     opponent.update(
@@ -219,268 +349,141 @@ def train_q_learning(episodes=100000):
 
             current_player = opponent
 
-    player_x.epsilon = 0.0
-    player_o.epsilon = 0.0
+    player_x.epsilon = 0
+    player_o.epsilon = 0
     return player_x, player_o
 
 
-# ==================== DEEP Q-NETWORK (PYTORCH) ====================
-
-class QNetwork(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(9, 64),
-            nn.ReLU(),
-            nn.Linear(64, 64),
-            nn.ReLU(),
-            nn.Linear(64, 9),
-        )
-
-    def forward(self, x):
-        return self.net(x)
-
-
-class ReplayBuffer:
-    def __init__(self, capacity=10000):
-        self.buffer = deque(maxlen=capacity)
-
-    def push(self, state, action, reward, next_state, done):
-        self.buffer.append((state, action, reward, next_state, done))
-
-    def sample(self, batch_size):
-        indices = np.random.choice(len(self.buffer), batch_size, replace=False)
-        states, actions, rewards, next_states, dones = zip(*[self.buffer[idx] for idx in indices])
-        return (
-            np.array(states, dtype=np.float32),
-            np.array(actions, dtype=np.int64),
-            np.array(rewards, dtype=np.float32),
-            np.array(next_states, dtype=np.float32),
-            np.array(dones, dtype=np.float32),
-        )
-
-    def __len__(self):
-        return len(self.buffer)
-
-
-class DQNPlayer(Player):
-    def __init__(self, board, counter=None, model=None, target_model=None, buffer=None):
-        super().__init__(board)
-        self.counter = counter
-
-        self.model = model if model is not None else QNetwork()
-        self.target_model = target_model if target_model is not None else QNetwork()
-        self.target_model.load_state_dict(self.model.state_dict())
-
-        self.optimizer = optim.Adam(self.model.parameters(), lr=0.001)
-        self.loss_fn = nn.MSELoss()
-        self.buffer = buffer if buffer is not None else ReplayBuffer()
-
-        self.gamma = 0.99
-        self.epsilon = 1.0
-        self.epsilon_min = 0.05
-        self.epsilon_decay = 0.9995
-        self.batch_size = 64
-
-    def encode_state(self):
-        state = []
-        for row in range(3):
-            for col in range(3):
-                cell = self.board.grid[row][col]
-                if cell == " ":
-                    state.append(0.0)
-                elif cell == self.counter:
-                    state.append(1.0)
-                else:
-                    state.append(-1.0)
-        return np.array(state, dtype=np.float32)
-
-    def get_move(self):
-        valid_actions = self.board.actions()
-
-        if random.random() < self.epsilon:
-            row, col = random.choice(valid_actions)
-            return Move(row, col, self.counter)
-
-        state = self.encode_state()
-        state_tensor = torch.tensor(state, dtype=torch.float32).unsqueeze(0)
-
-        with torch.no_grad():
-            q_values = self.model(state_tensor).squeeze(0)
-
-        max_q = -float("inf")
-        best_action = None
-        for row, col in valid_actions:
-            if q_values[row * 3 + col] > max_q:
-                max_q = q_values[row * 3 + col]
-                best_action = (row, col)
-
-        if best_action is None:
-            row, col = random.choice(valid_actions)
-            return Move(row, col, self.counter)
-        return Move(best_action[0], best_action[1], self.counter)
-
-    def train_step(self):
-        if len(self.buffer) < self.batch_size:
-            return
-
-        states, actions, rewards, next_states, dones = self.buffer.sample(self.batch_size)
-
-        states_t = torch.tensor(states, dtype=torch.float32)
-        actions_t = torch.tensor(actions, dtype=torch.long).unsqueeze(1)
-        rewards_t = torch.tensor(rewards, dtype=torch.float32)
-        next_states_t = torch.tensor(next_states, dtype=torch.float32)
-        dones_t = torch.tensor(dones, dtype=torch.float32)
-
-        current_q = self.model(states_t).gather(1, actions_t).squeeze(1)
-
-        with torch.no_grad():
-            max_next_q = self.target_model(next_states_t).max(1)[0]
-            target_q = rewards_t + (self.gamma * max_next_q * (1.0 - dones_t))
-
-        loss = self.loss_fn(current_q, target_q)
-        self.optimizer.zero_grad()
-        loss.backward()
-        self.optimizer.step()
-
-    def update_target(self):
-        self.target_model.load_state_dict(self.model.state_dict())
-
-    def decay_epsilon(self):
-        self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
-
-
-def train_dqn(episodes=5000, target_update_freq=200):
-    shared_model = QNetwork()
-    shared_target = QNetwork()
-    shared_buffer = ReplayBuffer()
-
-    player_x = DQNPlayer(None, X, shared_model, shared_target, shared_buffer)
-    player_o = DQNPlayer(None, O, shared_model, shared_target, shared_buffer)
-    zero_state = np.zeros(9, dtype=np.float32)
-
-    for ep in range(episodes):
-        board = Board()
-        player_x.board = board
-        player_o.board = board
-        current_player = player_x
-
-        last_state = {player_x: None, player_o: None}
-        last_action = {player_x: None, player_o: None}
-
-        while True:
-            opponent = player_o if current_player == player_x else player_x
-            state = current_player.encode_state()
-            move = current_player.get_move()
-            action_idx = move.row * 3 + move.col
-
-            last_state[current_player] = state
-            last_action[current_player] = action_idx
-            board.add_move(move)
-
-            if board.check_for_winner(current_player.counter):
-                shared_buffer.push(state, action_idx, 1.0, zero_state, True)
-                if last_state[opponent] is not None:
-                    shared_buffer.push(last_state[opponent], last_action[opponent], -1.0, zero_state, True)
-                current_player.train_step()
-                break
-            elif board.is_full():
-                shared_buffer.push(state, action_idx, 0.0, zero_state, True)
-                if last_state[opponent] is not None:
-                    shared_buffer.push(last_state[opponent], last_action[opponent], 0.0, zero_state, True)
-                current_player.train_step()
-                break
-            else:
-                if last_state[opponent] is not None:
-                    next_state = opponent.encode_state()
-                    shared_buffer.push(last_state[opponent], last_action[opponent], 0.0, next_state, False)
-                    opponent.train_step()
-
-            current_player = opponent
-
-        player_x.decay_epsilon()
-        player_o.epsilon = player_x.epsilon
-
-        if (ep + 1) % target_update_freq == 0:
-            player_x.update_target()
-
-        if (ep + 1) % 1000 == 0:
-            print(f"Episode {ep + 1}/{episodes} | epsilon = {player_x.epsilon:.3f}")
-
-    player_x.epsilon = 0.0
-    player_o.epsilon = 0.0
-    return player_x, player_o
-
-
-# ==================== GAME ====================
 
 class Game:
-    def __init__(self, computer_player=None):
+    def __init__(self):
         self.board = Board()
         self.human = HumanPlayer(self.board)
-        if computer_player is not None:
-            self.computer = computer_player
-            self.computer.board = self.board
-        else:
-            self.computer = ComputerPlayer(self.board)
+        self.computer = None
         self.next_player = None
         self.winner = None
 
     def select_player_counter(self):
-        while True:
-            print("Vui long chon quan co cua ban (X/O):")
-            user_input = input().upper()
-            if user_input == "X":
-                self.human.counter = X
-                self.computer.counter = O
-                break
-            elif user_input == "O":
-                self.human.counter = O
-                self.computer.counter = X
-                break
-            else:
-                print("Vui long nhap lai")
+        counter = ''
+        while counter not in ('X', 'O'):
+            print('Do you want to be X or O?')
+            counter = input().upper()
+            if counter not in ('X', 'O'):
+                print('Input must be X or O')
+
+        if counter == 'X':
+            self.human.counter = X
+            self.computer.counter = O
+        else:
+            self.human.counter = O
+            self.computer.counter = X
 
     def select_player_to_go_first(self):
-        self.next_player = self.human if random.randint(0, 1) == 0 else self.computer
+        if random.randint(0, 1) == 0:
+            self.next_player = self.human
+        else:
+            self.next_player = self.computer
 
     def play(self):
+        print('Welcome to TicTacToe')
+        self.select_difficulty()
         self.select_player_counter()
         self.select_player_to_go_first()
+        print(self.next_player, 'will play first')
+
         while self.winner is None:
-            if self.next_player == self.computer:
-                print("Computer move")
-                move = self.computer.get_move()
-                self.board.add_move(move)
+            if self.next_player == self.human:
                 print(self.board)
-                if self.board.check_for_winner(self.computer.counter):
-                    self.winner = self.computer
-                    print("Winner is:", self.winner)
-                    break
-                self.next_player = self.human
-            else:
-                print("Your move")
+                print('Your move')
                 move = self.human.get_move()
                 self.board.add_move(move)
-                print(self.board)
                 if self.board.check_for_winner(self.human.counter):
                     self.winner = self.human
-                    print("Winner is:", self.winner)
-                    break
-                self.next_player = self.computer
+                else:
+                    self.next_player = self.computer
+            else:
+                print('Computer move')
+                move = self.computer.get_move()
+                self.board.add_move(move)
+                if self.board.check_for_winner(self.computer.counter):
+                    self.winner = self.computer
+                else:
+                    self.next_player = self.human
 
-            if self.winner is None and self.board.is_full():
-                print("DRAW")
+            if self.winner is not None:
+                print('The winner is the ' + str(self.winner))
+            elif self.board.is_full():
+                print('Game is a Tie')
                 break
 
+        print(self.board)
 
-if __name__ == "__main__":
-    print("Dang huan luyen DQN...")
-    ai_x, ai_o = train_dqn(episodes=5000)
+    def select_difficulty(self):
+        level = ''
+        while level not in('1','2','3'):
+            print("Choose difficulty: ")
+            print("1. EASY")
+            print("2. MEDIUM")
+            print("3. HARD")
+            level = input("Enter 1,2, or 3: ").strip()
+            if level not in('1','2','3'):
+                print("Input must be 1,2, pr 3")
 
-    # Co the choi nhieu van ma khong can train lai
+        if level == '1':
+            self.computer = ComputerPlayer(self.board)
+        elif level == '2':
+            self.computer = MediumPlayer(self.board)
+        else:
+            self.computer = MinimaxPlayer(self.board)
+
+def main():
+    game = Game()
+    game.play()
+
+
+if __name__ == '__main__':
+    print("Đang train...")
+    ai_x, ai_o = train(20000)
+    print("Train xong!")
+    print("Số cặp (state, action) X học được:", len(ai_x.q_table))
+    print("Số cặp (state, action) O học được:", len(ai_o.q_table))
+
     while True:
-        game = Game(computer_player=ai_o)
-        game.play()
-        if input("Choi lai? (y/n): ").lower() != "y":
+        game = Game()
+        game.human.counter = X
+        game.computer = ai_o
+        game.computer.board = game.board
+        game.computer.counter = O 
+        game.next_player = game.human
+
+        while game.winner is None:
+            print(game.board)
+            if game.next_player == game.human:
+                print('Your move')
+                move = game.human.get_move()
+                game.board.add_move(move)
+                if game.board.check_for_winner(game.human.counter):
+                    game.winner = game.human
+                else:
+                    game.next_player = game.computer
+            else:
+                print('RL AI move')
+                move = game.computer.get_move()
+                game.board.add_move(move)
+                if game.board.check_for_winner(game.computer.counter):
+                    game.winner = game.computer
+                else:
+                    game.next_player = game.human
+
+            if game.winner is not None:
+                print('The winner is the ' + str(game.winner))
+            elif game.board.is_full():
+                print('Game is a Tie')
+                break
+
+        print(game.board)
+
+        choice = input("Play again? (y/n): ").strip().lower()
+        if choice == 'n':
+            print('Thanks for playing')
             break
